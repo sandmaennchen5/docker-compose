@@ -1,10 +1,10 @@
 "build":
-  "date": "2026.11.23"
+  "date": "2026.11.30"
   "git_tag": ""
-  "git_revision": "8dd5560bcbc1d7f3e0c99f4a8da4d5912d411a28"
+  "git_revision": "7775b62cb0fa7ecd8bc2b68e45dff310c8939020"
   "image": "ghcr.io/sandmaennchen5/gitmesh"
-  "image_tag": "sha-8dd5560bcbc1d7f3e0c99f4a8da4d5912d411a28"
-  "image_digest": "sha256:35165621efa7195cd83e479399050f2e8940d7262421d17b56e6c2238d2a13f7"
+  "image_tag": "sha-7775b62cb0fa7ecd8bc2b68e45dff310c8939020"
+  "image_digest": "sha256:a3515fa62acc501d1941d0fbc611cfab6d33d513c2058e6bc9be5fa6576dbda2"
   "platforms": ["linux/amd64", "linux/arm64"]
 "base":
   "image": "python:3.13-slim"
@@ -13,8 +13,8 @@
     "python": "3.13.18"
     "git": "2.47.3"
     "git_lfs": "git-lfs/3.6.1 (GitHub; linux amd64; go 1.24.4)"
-    "openssh": "OpenSSH_10.0p2 Debian-7+deb13u4, OpenSSL 3.5.7 9 Jun 2026"
-    "openssl": "OpenSSL 3.5.7 9 Jun 2026"
+    "openssh": "OpenSSH_10.0p2 Debian-7+deb13u4, OpenSSL 3.5.9 29 Sep 2026"
+    "openssl": "OpenSSL 3.5.9 29 Sep 2026"
     "sqlite": "3.46.1"
     "os": "Debian GNU/Linux 13 (trixie)"
     "packages":
@@ -26,13 +26,13 @@
       "cryptography": "50.0.2"
       "cffi": "2.1.1"
       "pycparser": "3.12"
-    "image_digest": "sha256:71d4ac116a02a862cf8c4eb120d0cd49d1a0064e013f2968a6966099a519f8c2"
+    "image_digest": "sha256:77b069f53aa12e880b468c9e7cd446eea82f444f1c44ac174e72ec42b2375a97"
   "linux/arm64":
     "python": "3.13.18"
     "git": "2.47.3"
     "git_lfs": "git-lfs/3.6.1 (GitHub; linux arm64; go 1.24.4)"
-    "openssh": "OpenSSH_10.0p2 Debian-7+deb13u4, OpenSSL 3.5.7 9 Jun 2026"
-    "openssl": "OpenSSL 3.5.7 9 Jun 2026"
+    "openssh": "OpenSSH_10.0p2 Debian-7+deb13u4, OpenSSL 3.5.9 29 Sep 2026"
+    "openssl": "OpenSSL 3.5.9 29 Sep 2026"
     "sqlite": "3.46.1"
     "os": "Debian GNU/Linux 13 (trixie)"
     "packages":
@@ -44,4 +44,4 @@
       "cryptography": "50.0.2"
       "cffi": "2.1.1"
       "pycparser": "3.12"
-    "image_digest": "sha256:0df146392e5fb12d9fde51c93dc4d1c650b8ca091ae7a12ec2b18eccb2e9daaf"
+    "image_digest": "sha256:903f72ca3161a9cb28d6a08f63570cee7d15da73f8dca185fe5b78f9d10840dd"
