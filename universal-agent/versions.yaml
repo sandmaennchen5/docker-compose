@@ -1,8 +1,8 @@
 build:
-  date: "2026.11.30"
-  git_tag: "univeral-agent_2026.11.30"
+  date: "2026.12.01"
+  git_tag: "univeral-agent_2026.12.01"
   image: "ghcr.io/sandmaennchen5/docker-compose/universal-agent"
-  image_tag: "2026.11.30"
+  image_tag: "2026.12.01"
   platforms:
     - "linux/amd64"
     - "linux/arm64"
@@ -37,10 +37,10 @@ agents:
 
   portwing:
     source_ref: "ghcr.io/codeswhat/portwing:latest"
-    version: "unknown"
-    version_ref: ""
-    version_matches_digest: false
-    index_digest: "sha256:6932b3b3ed47ca573b3c5393097ba2d8a471cf3586fce70e8a28aaff94ae80d6"
+    version: "1.7.0"
+    version_ref: "ghcr.io/codeswhat/portwing:1.7.0"
+    version_matches_digest: true
+    index_digest: "sha256:68a802ceb98152d4a27b1e0ba39a9efdd3348f2d97fc936ae4e0db7c41c6d82c"
     platforms:
-      linux/amd64: "sha256:61a26d1ec919d9d8a0e7bf66fe3adbc5caef58b7c020518b9160ed3e0cab02ae"
-      linux/arm64: "sha256:cf2378620331a9f62067e583a59014ef146db1268fc57540d19deeb81a4442c3"
+      linux/amd64: "sha256:4a2c397092a0b14d303bb096ce5250ccb09fa82e41d0e50b9b81ecb7247f20bb"
+      linux/arm64: "sha256:4e5e474e754c0eec8fd355dac9a1037008049a6b022ff8f7aabf60c7685e98ca"
