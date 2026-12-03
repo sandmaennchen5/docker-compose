@@ -1,5 +1,17 @@
 # Universal Agent Changelog
 
+## 2026.12.03
+
+**Repo-Tag:** `univeral-agent_2026.12.03`  
+**Image:** `ghcr.io/sandmaennchen5/docker-compose/universal-agent:2026.12.03`
+
+| Agent | Version | Status | amd64 | arm64 |
+|---|---:|---|---|---|
+| Portainer Agent | `unknown` | ➖ Unverändert | `sha256:d020d0d2fc57…` | `sha256:9d40f10fc308…` |
+| Dockhand / Hawser | `0.2.54` | ➖ Unverändert | `sha256:050ac29a8df6…` | `sha256:700f097c873e…` |
+| Drydock / Portwing | `1.7.1` | ✅ Geändert | `sha256:00fcf45054f2…` | `sha256:e17620c69c82…` |
+
+
 ## 2026.12.01
 
 **Repo-Tag:** `univeral-agent_2026.12.01`  
