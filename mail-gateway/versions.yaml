@@ -1,0 +1,17 @@
+build:
+  date: "2026.12.02"
+  git_tag: "mail-gateway_2026.12.02"
+  image: "ghcr.io/sandmaennchen5/docker-compose/mail-gateway"
+  image_tag: "2026.12.02"
+  image_digest: "sha256:3c3f86e04e7e48f0ef36e3c06da310821a9ec5a83cebec8e05dcda7a561e29e1"
+  platform: "linux/amd64"
+
+base:
+  image: "python:3.12-slim-bookworm"
+  digest: "sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64"
+  python: "3.12.16"
+
+packages:
+  getmail6: "6.18.11-2"
+  msmtp: "1.8.23-1"
+  msmtp-mta: "1.8.23-1"

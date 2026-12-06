@@ -1,0 +1,9 @@
+.env
+gitmesh.json
+ssh
+tests
+__pycache__
+
+node_modules
+package.json
+package-lock.json
