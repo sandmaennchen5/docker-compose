@@ -1,0 +1,12 @@
+services:
+  sourcegit:
+    image: ghcr.io/sandmaennchen5/sourcegit:latest
+    init: true
+    ports:
+      - "127.0.0.1:6080:6080"
+    volumes:
+      - sourcegit-home:/home/sourcegit
+      - ./repos:/workspace
+
+volumes:
+  sourcegit-home:

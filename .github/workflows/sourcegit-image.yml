@@ -1,0 +1,56 @@
+name: Build SourceGit image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'sourcegit/**'
+      - '.github/workflows/sourcegit-image.yml'
+  pull_request:
+    paths:
+      - 'sourcegit/**'
+      - '.github/workflows/sourcegit-image.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - name: Test container
+        run: |
+          docker build -t sourcegit:test sourcegit
+          docker run -d --init --name sourcegit-test -p 127.0.0.1:6080:6080 sourcegit:test
+          trap 'docker logs sourcegit-test; docker rm -f sourcegit-test' EXIT
+          curl --retry 15 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:6080/vnc.html >/dev/null
+          for attempt in {1..15}; do
+            if docker exec sourcegit-test xwininfo -display :99 -root -tree | grep -q 'Repositories'; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+      - uses: docker/login-action@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: ./sourcegit
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.ref == 'refs/heads/main' }}
+          tags: ghcr.io/sandmaennchen5/sourcegit:latest
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
