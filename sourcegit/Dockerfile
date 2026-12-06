@@ -12,18 +12,16 @@ RUN set -eux; \
     curl -fsSL "https://github.com/sourcegit-org/sourcegit/releases/download/v2026.25/sourcegit_2026.25-1_${TARGETARCH}.deb" -o /tmp/sourcegit.deb; \
     echo "$sha  /tmp/sourcegit.deb" | sha256sum -c -; \
     apt-get install -y --no-install-recommends /tmp/sourcegit.deb \
-      git openssh-client fonts-dejavu-core libfontconfig1 libgl1 libxext6 \
+      git gosu openssh-client fonts-dejavu-core libfontconfig1 libgl1 libxext6 \
       novnc openbox websockify x11vnc x11-utils xauth xvfb; \
     rm -rf /var/lib/apt/lists/* /tmp/sourcegit.deb; \
     useradd --create-home --uid 1000 sourcegit; \
     mkdir /workspace; \
     chown sourcegit:sourcegit /workspace
 
-RUN ln -sf vnc.html /usr/share/novnc/index.html
-
-COPY start.sh /usr/local/bin/start-sourcegit
-RUN sed -i 's/\r$//' /usr/local/bin/start-sourcegit
-USER sourcegit
+COPY index.html /usr/share/novnc/index.html
+COPY entrypoint.sh start.sh /usr/local/bin/
+RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh /usr/local/bin/start.sh
 WORKDIR /workspace
 EXPOSE 6080
-ENTRYPOINT ["xvfb-run", "-n", "99", "-f", "/tmp/sourcegit.Xauthority", "-s", "-screen 0 1600x900x24 -nolisten tcp", "/bin/sh", "/usr/local/bin/start-sourcegit"]
+ENTRYPOINT ["/bin/sh", "/usr/local/bin/entrypoint.sh"]

@@ -27,3 +27,9 @@ SOURCEGIT_PORT=40504
 Der Docker-Host muss diese IP besitzen und TCP-Port 40504 für die gewünschten Clients freigeben. noVNC hat keine eigene Anmeldung. Zugriff nur aus einem vertrauenswürdigen Netz erlauben. Bei einer separaten Portkonfiguration in der Stack-Verwaltung ist 40504 der Host-Port und 6080 der Container-Port.
 
 Nach dem erneuten Bereitstellen des Stacks die [SourceGit-Oberfläche](http://172.30.10.20:40504/) öffnen. Bei einem älteren Image direkt [vnc.html](http://172.30.10.20:40504/vnc.html?autoconnect=1&resize=scale) aufrufen.
+
+## Dateirechte
+
+`PUID` und `PGID` in der Stack-Verwaltung oder in der `.env` auf die numerischen IDs des gewünschten Benutzers und der Gruppe auf dem Docker-Host setzen. Beide Werte sind standardmäßig `1000`. Die passenden Werte auf dem Host mit `id <benutzer>` ermitteln.
+
+SourceGit läuft unter diesen IDs. Der Container passt bei Bedarf die Eigentümerschaft seiner gespeicherten Einstellungen an. Für den eingebundenen Repository-Ordner gelten die vorhandenen Rechte auf dem Host.

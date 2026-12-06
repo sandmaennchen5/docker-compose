@@ -31,9 +31,10 @@ jobs:
       - name: Test container
         run: |
           docker build -t sourcegit:test sourcegit
-          docker run -d --init --name sourcegit-test -p 127.0.0.1:6080:6080 sourcegit:test
+          docker run -d --init --name sourcegit-test -e PUID=1234 -e PGID=1235 -p 127.0.0.1:6080:6080 sourcegit:test
           trap 'docker logs sourcegit-test; docker rm -f sourcegit-test' EXIT
-          curl --retry 15 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:6080/ | grep -q noVNC
+          curl --retry 15 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:6080/ | grep -F 'autoconnect=1' >/dev/null
+          test "$(docker exec sourcegit-test stat -c '%u:%g' /home/sourcegit)" = '1234:1235'
           for attempt in {1..15}; do
             if docker exec -e XAUTHORITY=/tmp/sourcegit.Xauthority sourcegit-test xwininfo -display :99 -root -tree | grep -q 'Repositories'; then
               exit 0
