@@ -3,7 +3,7 @@ services:
     image: ghcr.io/sandmaennchen5/sourcegit:latest
     init: true
     ports:
-      - "127.0.0.1:6080:6080"
+      - "${SOURCEGIT_BIND_IP:-127.0.0.1}:${SOURCEGIT_PORT:-6080}:6080"
     volumes:
       - sourcegit-home:/home/sourcegit
       - ./repos:/workspace

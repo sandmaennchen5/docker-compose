@@ -19,6 +19,8 @@ RUN set -eux; \
     mkdir /workspace; \
     chown sourcegit:sourcegit /workspace
 
+RUN ln -sf vnc.html /usr/share/novnc/index.html
+
 COPY start.sh /usr/local/bin/start-sourcegit
 RUN sed -i 's/\r$//' /usr/local/bin/start-sourcegit
 USER sourcegit
