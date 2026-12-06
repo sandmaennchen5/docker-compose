@@ -35,7 +35,7 @@ jobs:
           trap 'docker logs sourcegit-test; docker rm -f sourcegit-test' EXIT
           curl --retry 15 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:6080/vnc.html >/dev/null
           for attempt in {1..15}; do
-            if docker exec sourcegit-test xwininfo -display :99 -root -tree | grep -q 'Repositories'; then
+            if docker exec -e XAUTHORITY=/tmp/sourcegit.Xauthority sourcegit-test xwininfo -display :99 -root -tree | grep -q 'Repositories'; then
               exit 0
             fi
             sleep 1

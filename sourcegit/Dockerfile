@@ -24,4 +24,4 @@ RUN sed -i 's/\r$//' /usr/local/bin/start-sourcegit
 USER sourcegit
 WORKDIR /workspace
 EXPOSE 6080
-ENTRYPOINT ["xvfb-run", "-a", "-s", "-screen 0 1600x900x24 -nolisten tcp", "/bin/sh", "/usr/local/bin/start-sourcegit"]
+ENTRYPOINT ["xvfb-run", "-n", "99", "-f", "/tmp/sourcegit.Xauthority", "-s", "-screen 0 1600x900x24 -nolisten tcp", "/bin/sh", "/usr/local/bin/start-sourcegit"]
