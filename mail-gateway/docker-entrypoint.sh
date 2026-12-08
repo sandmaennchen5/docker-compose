@@ -14,6 +14,16 @@ mkdir -p \
     /logs \
     /var/spool/msmtp
 
+# The dedicated spool may retain msmtpq's empty lock directory after an
+# abrupt stop. Recover it before Supervisor starts any queue workers.
+if [ -d /var/spool/msmtp/.lock ]; then
+    if rmdir /var/spool/msmtp/.lock; then
+        echo "Removed stale msmtpq queue lock."
+    else
+        echo "WARNING: Could not remove stale msmtpq queue lock." >&2
+    fi
+fi
+
 touch /runtime/status/status.json
 
 # Pre-create log files so they have correct ownership
