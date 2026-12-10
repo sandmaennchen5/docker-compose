@@ -1,8 +1,8 @@
 build:
-  date: "2026.12.08"
-  git_tag: "univeral-agent_2026.12.08"
+  date: "2026.12.10"
+  git_tag: "univeral-agent_2026.12.10"
   image: "ghcr.io/sandmaennchen5/docker-compose/universal-agent"
-  image_tag: "2026.12.08"
+  image_tag: "2026.12.10"
   platforms:
     - "linux/amd64"
     - "linux/arm64"
@@ -20,10 +20,10 @@ agents:
     version: "unknown"
     version_ref: ""
     version_matches_digest: false
-    index_digest: "sha256:225eb907e9758751278677ab3e9c0ac54d0e8995524b325aae193dd44fb6c328"
+    index_digest: "sha256:8ac0fe2c450afccae8e4d61faaf3fd2709b5dd89b1ceb1346c8228eba9239fdf"
     platforms:
-      linux/amd64: "sha256:d020d0d2fc57e84c8cb42c6a44b498bc1bdd17ab37991be534821a8a66c7d4ca"
-      linux/arm64: "sha256:9d40f10fc30855a5df895eb4dd27c66e3dce48a182d993dd4df56ba249acd0aa"
+      linux/amd64: "sha256:188d3af3379412f30d7f373dd9455175d9665955fa858018f7de2e5bd83f4d69"
+      linux/arm64: "sha256:de2d7fa52918d30b535d6d8c3825f53d9b452e7ef5c37711c6f6ee9df2b3afb6"
 
   hawser:
     source_ref: "ghcr.io/finsys/hawser:latest"
