@@ -1,5 +1,49 @@
 # Code-Server Changelog
 
+## 4.149.1 — 2026.12.10
+
+**Upstream:** `linuxserver/docker-code-server:4.149.1-ls382`
+
+**UI Maker:** v0.28.4 (coolshrimp/WinForm-GUI-Maker)
+
+### Upstream Changelog
+
+**CI Report:**
+
+https://ci-tests.linuxserver.io/linuxserver/code-server/4.149.1-ls382/index.html
+
+**LinuxServer Changes:**
+
+**Full Changelog**: https://github.com/linuxserver/docker-code-server/compare/4.149.0-ls381...4.149.1-ls382
+
+**Remote Changes:**
+
+Code v1.149.1
+
+### Changed
+
+- Update to Code 1.149.1
+
+### Added
+
+- New flag `--app-icon` that sets the favicon and PWA icon from a PNG or SVG
+  file, so an instance renamed with `--app-name` can show a matching icon.
+
+### Fixed
+
+- When the inner code-server process is killed by signal, exit with 128+signal
+  instead of zero.
+- Previously, when using `--proxy-domain`, code-server could mistakenly think a
+  domain like `vscode.example.com` was a sub-domain of a proxy domain like
+  `{{port}}.code.example.com`, causing it to send a cookie set to
+  `code.example.com` which the browser rejects on `vscode.example.com`. The
+  sub-domain matching has been fixed and now code-server will correctly set the
+  domain in this scenario to `vscode.example.com`.
+- The install script did not correctly detect if the npm prefix was writable and
+  was always escalating to sudo. It now only does this if the npm prefix is
+  actually unwritable.
+
+
 ## 4.149.0 — 2026.12.07
 
 **Upstream:** `linuxserver/docker-code-server:4.149.0-ls381`

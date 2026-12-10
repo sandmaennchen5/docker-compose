@@ -1,16 +1,16 @@
 build:
-  date: "2026.12.07"
-  git_tag: "code-server_4.149.0"
+  date: "2026.12.10"
+  git_tag: "code-server_4.149.1"
   image: "ghcr.io/sandmaennchen5/docker-compose/codeserver"
-  image_tag: "4.149.0"
+  image_tag: "4.149.1"
 
 upstream:
   project: "linuxserver/docker-code-server"
   image: "lscr.io/linuxserver/code-server"
-  version: "4.149.0"
-  tag: "4.149.0-ls381"
-  ref: "lscr.io/linuxserver/code-server:4.149.0-ls381"
-  digest: "sha256:e4769159909a5e16b886cd9a04dbc31022adc69d87fe487a290b176403e657ab"
+  version: "4.149.1"
+  tag: "4.149.1-ls382"
+  ref: "lscr.io/linuxserver/code-server:4.149.1-ls382"
+  digest: "sha256:d3501ed68e463a6a30ab074d755ea267e0b69b1fc47f0a761f8da46da8a432ec"
 
 ui_maker:
   project: "coolshrimp/WinForm-GUI-Maker"
