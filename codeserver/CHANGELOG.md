@@ -1,5 +1,30 @@
 # Code-Server Changelog
 
+## 4.150.0 — 2026.12.11
+
+**Upstream:** `linuxserver/docker-code-server:4.150.0-ls383`
+
+**UI Maker:** v0.28.4 (coolshrimp/WinForm-GUI-Maker)
+
+### Upstream Changelog
+
+**CI Report:**
+
+https://ci-tests.linuxserver.io/linuxserver/code-server/4.150.0-ls383/index.html
+
+**LinuxServer Changes:**
+
+**Full Changelog**: https://github.com/linuxserver/docker-code-server/compare/4.149.1-ls382...4.150.0-ls383
+
+**Remote Changes:**
+
+Code v1.150.0
+
+### Changed
+
+- Update to Code 1.150.0
+
+
 ## 4.149.1 — 2026.12.10
 
 **Upstream:** `linuxserver/docker-code-server:4.149.1-ls382`
