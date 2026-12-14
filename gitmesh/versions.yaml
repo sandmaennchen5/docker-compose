@@ -1,10 +1,10 @@
 "build":
-  "date": "2026.11.30"
+  "date": "2026.12.14"
   "git_tag": ""
-  "git_revision": "7775b62cb0fa7ecd8bc2b68e45dff310c8939020"
+  "git_revision": "fcca0e6834920868ab05a3bdba0a848758c3d70d"
   "image": "ghcr.io/sandmaennchen5/gitmesh"
-  "image_tag": "sha-7775b62cb0fa7ecd8bc2b68e45dff310c8939020"
-  "image_digest": "sha256:a3515fa62acc501d1941d0fbc611cfab6d33d513c2058e6bc9be5fa6576dbda2"
+  "image_tag": "sha-fcca0e6834920868ab05a3bdba0a848758c3d70d"
+  "image_digest": "sha256:a623f31da1c2eb3b2cb9e35c2c5448f9f431e614e97f0919b515e01fd3ee69df"
   "platforms": ["linux/amd64", "linux/arm64"]
 "base":
   "image": "python:3.13-slim"
@@ -26,7 +26,7 @@
       "cryptography": "50.0.2"
       "cffi": "2.1.1"
       "pycparser": "3.12"
-    "image_digest": "sha256:77b069f53aa12e880b468c9e7cd446eea82f444f1c44ac174e72ec42b2375a97"
+    "image_digest": "sha256:961f6931a9e3a558dda25a73a64795d89ef58b6c144cfe55c70e3b7561495682"
   "linux/arm64":
     "python": "3.13.18"
     "git": "2.47.3"
@@ -44,4 +44,4 @@
       "cryptography": "50.0.2"
       "cffi": "2.1.1"
       "pycparser": "3.12"
-    "image_digest": "sha256:903f72ca3161a9cb28d6a08f63570cee7d15da73f8dca185fe5b78f9d10840dd"
+    "image_digest": "sha256:646c87dfce9d9adeea51a473bf6bc898696dd40de76a69129ea44358a59c7e13"
