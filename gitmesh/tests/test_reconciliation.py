@@ -116,6 +116,9 @@ class ObjectReviewTests(unittest.TestCase):
         self.assertEqual(len(review.catalog(self.f.store)['items']), 50)
         self.assertIsNotNone(review.catalog(self.f.store)['next_page'])
         self.assertGreater(len(review.catalog(self.f.store, 2)['items']), 0)
+        filtered = review.catalog(self.f.store, profile=self.f.repo['name'], category='issues', search='"item": "0"')
+        self.assertEqual([row['item'] for row in filtered['items']], ['0'])
+        self.assertEqual(filtered['total'], 1)
 
     def test_inventory_contains_actual_provider_numbers(self):
         data = review.inventory(self.f.store, self.f.repo, {'category':'issues','target':'fj'}, None)
@@ -227,6 +230,24 @@ class GitReviewTests(sync_fixture.SyncFixture):
         self.store = mesh.control()
         self.tools = mesh.repository_tools()
 
+    def test_source_can_be_deleted_or_restored_from_target(self):
+        self.command(self.work, 'tag', 'review')
+        self.command(self.work, 'push', self.remotes['github'], 'refs/tags/review')
+        self.command(self.work, 'push', self.remotes['forgejo'], 'refs/tags/review')
+        body = dict(category='tags', target='forgejo', source_key='review')
+        item = review.prepare_git(self.store, self.repo, body, self.tools)
+        self.assertIn('delete_source', item['choices'])
+        result = conflicts.resolve(self.store, self.repo, dict(conflict_id=item['resolution_id'], choice='delete_source'),
+                                   'admin', tools=self.tools)
+        self.assertEqual(result['target'], 'github')
+        target = self.tip('forgejo', 'refs/tags/review')
+        self.assertNotEqual(self.command(self.root/'github', 'rev-parse', '--verify', 'refs/tags/review', check=False).returncode, 0)
+        item = review.prepare_git(self.store, self.repo, body, self.tools)
+        self.assertIn('restore_source', item['choices'])
+        conflicts.resolve(self.store, self.repo, dict(conflict_id=item['resolution_id'], choice='restore_source'),
+                          'admin', tools=self.tools)
+        self.assertEqual(self.tip('github', 'refs/tags/review'), target)
+
     def test_restore_delete_and_ignore_preserve_annotated_tag_objects(self):
         self.command(self.work, '-c', 'tag.gpgsign=false', 'tag', '-a', 'v1', '-m', 'signed object shape')
         self.command(self.work, 'push', self.remotes['github'], 'refs/tags/v1')
@@ -315,6 +336,20 @@ class ReleaseReviewTests(unittest.TestCase):
         self.assertIn('delete',item['choices'])
         self.decide(item,'delete')
         self.assertFalse(self.rels['fj'])
+
+    def test_release_source_can_be_deleted_and_restored_from_linked_copy(self):
+        self.assertFalse(self.engine.sync(self.f.repo, self.refs)['errors'])
+        body = dict(category='releases', target='fj', source_key='v1', target_key='v1')
+        item = review.prepare(self.f.store, self.f.repo, body)
+        self.assertIn('delete_source', item['choices'])
+        self.assertEqual(self.decide(item, 'delete_source')['target'], 'gh')
+        self.assertFalse(self.rels['gh'])
+        self.assertEqual(self.rels['fj'][0]['body'], 'Notes')
+        item = review.prepare(self.f.store, self.f.repo, body)
+        self.assertIn('restore_source', item['choices'])
+        self.decide(item, 'restore_source')
+        self.assertEqual(self.rels['gh'][0]['body'], 'Notes')
+        self.assertEqual(len(self.rels['fj']), 1)
 
     def test_gitlab_release_without_numeric_id_can_be_compared(self):
         self.engine.sync(self.f.repo,self.refs)

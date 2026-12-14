@@ -708,7 +708,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {'providers': control().providers()})
         if path == '/api/conflicts':
             params = parse_qs(urlsplit(self.path).query)
-            return self.reply(200, reconciliation.catalog(control(), int(params.get('page', ['1'])[0])))
+            return self.reply(200, reconciliation.catalog(
+                control(), int(params.get('page', ['1'])[0]),
+                params.get('profile', [''])[0], params.get('category', [''])[0], params.get('search', [''])[0]))
         if path == '/api/users':
             if actor['role'] != 'admin':
                 return self.reply(403, {'error': 'Administratorrechte erforderlich'})

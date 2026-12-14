@@ -515,12 +515,12 @@ async function main() {
     await page.locator('#conflict-inventory-list').getByRole('button', {name: '15 · Example issue', exact: true}).click();
     await page.locator('#conflict-inventory-list').getByRole('button', {name: '10 · Copied issue', exact: true}).click();
     await page.locator('#conflict-compare button').filter({hasText: /^Vergleichen$/}).click();
-    await page.locator('#conflict-comparison').getByRole('button', {name: 'Am Ziel wiederherstellen', exact: true}).waitFor();
+    await page.locator('#conflict-comparison').getByRole('button', {name: 'Am Ziel wiederherstellen (Ziel target)', exact: true}).waitFor();
     await page.setViewportSize({width: 390, height: 844});
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, 'Conflict center must fit a mobile screen');
     await page.setViewportSize({width: 1440, height: 1000});
     assert.equal(comparePayload.source_key, '15'); assert.equal(comparePayload.target_key, '10');
-    assert.equal(await page.locator('#conflict-comparison').getByRole('button', {name: 'Zielkopie loeschen', exact: true}).count(), 0);
+    assert.equal(await page.locator('#conflict-comparison').getByRole('button', {name: /löschen/}).count(), 0);
     await page.waitForFunction(() => activeSave === null);
     await page.unroute('**/api/conflicts/compare'); await page.unroute('**/api/conflicts/inventory'); await page.unroute('**/api/conflicts?page=*');
     await page.locator('[data-page=users]').click();

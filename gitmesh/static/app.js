@@ -423,9 +423,36 @@ function conflictPanel(job, scope) {
   const errors = [...(metadata.errors || []), ...(data.default_branch?.errors || []), ...(data.releases?.errors || [])];
   if (!git.length && !entries.length && !metadata.counts?.conflict && !extra && !errors.length && job.status !== 'error') return null;
   const resolvedCount = entries.filter(item => (latest.resolved_conflicts || []).includes(item.resolution_id)).length;
-  root.append(node('h3', 'Konflikte & Fehler'), node('p', git.length + ' Git-Konflikte · ' + (metadata.counts?.conflict || entries.length) + ' Metadatenkonflikte' + (resolvedCount ? ' (' + resolvedCount + ' bereits aufgeloest)' : '') + (extra ? ' · weitere Release-/Wiki-Konflikte' : '')));
+  if (scope !== 'center' && scope !== 'comparison') root.append(button('Offene Konflikte für ' + job.profile, () => {
+    setupConflictForm();
+    el('conflict-scope').value = job.profile;
+    navigate('conflicts');
+  }));
+  const gitCount = git.length + (data.git_reviews || []).length + (data.wiki?.git_reviews || []).length;
+  const metadataCount = metadata.counts?.conflict ?? (metadata.items || []).filter(item => item.status === 'conflict' && item.kind !== 'git_review').length;
+  root.append(node('h3', 'Konflikte & Fehler'), node('p', gitCount + ' Git-Konflikte · ' + metadataCount + ' Metadatenkonflikte' + (resolvedCount ? ' · ' + resolvedCount + ' bereits aufgelöst' : '') + (extra ? ' · Release-/Wiki-Meldungen' : '')));
   for (const ref of git) {
     const row = node('div', '', 'conflict-entry'); row.append(node('strong', 'Git: ' + ref), node('p', 'Die Historien oder Referenzstaende unterscheiden sich. Branches vergleichen und gegebenenfalls zusammenfuehren.'));
+    if (admin() && /^(heads|tags)\//.test(ref)) row.append(button('Seite wählen und auflösen', async () => {
+      const repo = latest.repositories.find(r => r.name === job.profile);
+      if (!repo) return;
+      const [reference, remote] = ref.split(' @ ');
+      setupConflictForm();
+      el('conflict-scope').value = job.profile;
+      navigate('conflicts');
+      el('conflict-profile').value = job.profile;
+      updateConflictTarget();
+      el('conflict-category').value = reference.startsWith('tags/') ? 'tags' : 'branches';
+      if (repo.remotes.includes(remote) && remote !== repo.source) el('conflict-target').value = remote;
+      el('conflict-source-key').value = reference.slice(reference.indexOf('/') + 1);
+      if (!remote && repo.remotes.length > 2) {
+        el('conflict-compare').scrollIntoView({behavior: 'smooth'});
+        el('conflict-target').focus();
+        return;
+      }
+      await showConflictComparison();
+      el('conflict-comparison').scrollIntoView({behavior: 'smooth'});
+    }));
     row.append(button('In Repository-Werkzeugen vergleichen', () => {
       const repo = latest.repositories.find(r => r.name === job.profile);
       navigate('tools'); el('tool-profile').value = job.profile;
@@ -455,7 +482,7 @@ function conflictPanel(job, scope) {
     if (resolved) row.append(node('p', 'Aufgeloest. Dieses Protokoll zeigt den damaligen Konflikt.', 'resolved-conflict'));
     else if (admin() && item.resolution_id) {
       for (const choice of item.choices || []) {
-        const label = choice === 'ignore' ? 'Ignorieren und Sync sperren' : ['object_review', 'git_review'].includes(item.kind) ? ({ignore: 'Ignorieren und Sync sperren', resume: 'Sperre aufheben', restore: 'Am Ziel wiederherstellen', apply_source: 'Quellstand am Ziel uebernehmen', delete: 'Zielkopie loeschen', close: 'Am Ziel schliessen', merge: 'Am Ziel zusammenfuehren'})[choice] : item.kind === 'comment_deletion' ? (choice === 'restore' ? 'Fehlende Kopien wiederherstellen' : choice === 'delete_copies' ? 'Verbleibende Kopien loeschen' : 'Kopien behalten und Sync sperren') : item.category === 'labels' ? (choice === 'adopt' ? 'Vorhandenes Label zuordnen' : 'Quellwerte uebernehmen') : 'Version von ' + choice + ' uebernehmen';
+        const label = decisionLabel(choice, item);
         row.append(button(label, () => resolveConflict(job, item, choice)));
       }
       if (item.category === 'labels') row.append(node('small', 'Zuordnen behaelt die aktuellen Zielwerte; spaetere Quellaenderungen werden wieder synchronisiert.'));
@@ -472,7 +499,11 @@ function conflictPanel(job, scope) {
   return root;
 }
 async function resolveConflict(job, item, choice) {
-  const text = choice === 'ignore' ? 'Diesen Eintrag dauerhaft vom automatischen Abgleich ausnehmen? Die Sperre kann im Konfliktzentrum aufgehoben werden.' : ['object_review', 'git_review'].includes(item.kind) ? ('Aktion: ' + choice + '. Nur das angezeigte Ziel wird geaendert. Loeschen kann Inhalte und Anhaenge unwiderruflich entfernen. Ignorieren/Schliessen/Loeschen sperrt den weiteren automatischen Abgleich dieses Eintrags. Fortfahren?') : item.kind === 'comment_deletion' ? (choice === 'restore' ? 'Fehlende Kopien aus den vorhandenen Versionen wiederherstellen? Nummern und Autoren koennen sich aendern.' : choice === 'delete_copies' ? 'Die angezeigten zugeordneten Kopien auf den anderen Plattformen endgueltig loeschen? Vorhandene Originalkommentare bleiben erhalten. Der weitere Abgleich dieses Kommentars bleibt gesperrt.' : 'Vorhandene Kopien behalten und den weiteren Abgleich dieses Kommentars dauerhaft sperren?') : item.category === 'labels' && choice === 'adopt' ? 'Vorhandenes Label zuordnen und seine aktuellen Zielwerte behalten? Spaetere Quellaenderungen werden synchronisiert.' : 'Die ausgewaehlten Werte uebernehmen und die abweichenden Werte dieses Eintrags ersetzen?';
+  const deletion = ['delete', 'delete_source', 'delete_copies'].includes(choice);
+  const text = choice === 'delete_copies'
+    ? 'Die angezeigten zugeordneten Kopien endgueltig loeschen? Originalkommentare bleiben erhalten. Der automatische Abgleich wird gesperrt.'
+    : decisionLabel(choice, item) + '?' +
+      (deletion ? ' Inhalte können unwiderruflich entfernt werden. Der automatische Abgleich dieses Eintrags wird gesperrt.' : '');
   if (!confirm(text)) return;
   return runSave(null, async () => {
     const result = await request('/api/conflicts/resolve', 'POST', {profile: job.profile, conflict_id: item.resolution_id, choice});
@@ -602,6 +633,9 @@ function importDiscovery() {
   navigate('profiles'); message(count + ' Profile als Entwurf übernommen. Prüfen, aktivieren und Einstellungen speichern.');
 }
 function setupConflictForm() {
+  const filter = el('conflict-scope'), previous = filter.value;
+  filter.replaceChildren(new Option('Alle Profile', ''), ...(latest?.repositories || []).map(repo => new Option(repo.name, repo.name)));
+  filter.value = [...filter.options].some(option => option.value === previous) ? previous : '';
   const profiles = latest?.repositories || [], selected = el('conflict-profile').value;
   el('conflict-profile').replaceChildren(...profiles.map(r => { const o = node('option', r.name); o.value = r.name; return o; }));
   if (profiles.some(r => r.name === selected)) el('conflict-profile').value = selected;
@@ -618,32 +652,42 @@ function conflictRequest() {
     source_key: el('conflict-source-key').value, target_key: el('conflict-target-key').value,
     source_ticket: el('conflict-source-ticket').value, target_ticket: el('conflict-target-ticket').value, tag: el('conflict-tag').value};
 }
+let conflictLoadGeneration = 0;
 async function loadConflictCenter(page = 1, append = false) {
-  const result = await request('/api/conflicts?page=' + page);
+  const profile = el('conflict-scope').value;
+  const query = new URLSearchParams({page, profile, category: el('conflict-type').value, search: el('conflict-filter').value.trim()});
+  const generation = ++conflictLoadGeneration;
+  const result = await request('/api/conflicts?' + query);
+  if (generation !== conflictLoadGeneration) return;
   if (!append) conflictTableRows = [];
   conflictTableRows.push(...result.items);
-  problemTable(conflictTableRows.filter(item=>!el('conflict-filter').value || JSON.stringify(item).toLowerCase().includes(el('conflict-filter').value.toLowerCase())),el('problem-table'),'conflict');
+  problemTable(conflictTableRows, el('problem-table'), 'conflict');
+  el('conflict-count').textContent = result.total + ' offene Konflikte · ' + conflictTableRows.length + ' angezeigt';
+  const more = el('conflict-more');
+  more.hidden = !result.next_page;
+  more.onclick = () => loadConflictCenter(result.next_page, true).catch(showError);
   if (!append && admin()) await loadDecisions();
   if (!append) el('conflict-list').replaceChildren();
-  const filter = el('conflict-filter').value.toLowerCase();
+  if (generation !== conflictLoadGeneration) return;
   for (const item of result.items) {
-    if (filter && !JSON.stringify([item.profile, item.category, item.name]).toLowerCase().includes(filter)) continue;
     const card = node('article', '', 'card'); card.append(node('h2', item.profile));
     const panel = conflictPanel({id: item.resolution_id, profile: item.profile, status: 'conflict', details: {metadata: {items: [item], counts: {conflict: 1}}}}, 'center');
     if (panel) card.append(panel); el('conflict-list').append(card);
   }
-  if (result.next_page) el('conflict-list').append(button('Weitere Konflikte laden', async () => { await loadConflictCenter(result.next_page, true); }));
-  if (!append && admin()) for (const hold of result.holds || []) {
+  if (!append) el('conflict-holds').replaceChildren();
+  if (!append) for (const hold of (result.holds || []).filter(hold => !profile || hold.profile === profile)) {
     const row = node('article', '', 'card'); row.append(node('strong', hold.profile + ': ' + hold.item), node('p', 'Vom automatischen Abgleich ausgenommen: ' + hold.action));
-    row.append(button('Sperre aufheben', () => runSave(null, async () => {
+    if (admin()) row.append(button('Sperre aufheben', () => runSave(null, async () => {
       if (!confirm('Automatischen Abgleich dieses Eintrags wieder zulassen?')) return;
       await request('/api/conflicts/resume', 'POST', {profile: hold.profile, hold_id: hold.hold_id}); await loadConflictCenter();
-    }))); el('conflict-list').append(row);
+    }))); el('conflict-holds').append(row);
   }
+  if (!append && !el('conflict-holds').children.length) el('conflict-holds').append(node('p', 'Keine gespeicherten Sperren für diese Profil-Auswahl.'));
   if (!append && !result.items.length) el('conflict-list').append(node('p', 'Keine offenen gespeicherten Konflikte.'));
   if (!append) {
     el('conflict-other').replaceChildren();
     for (const job of latest?.jobs || []) {
+      if (profile && job.profile !== profile) continue;
       if (!(job.status === 'error' || job.details?.conflicts?.length || job.details?.wiki?.status === 'conflict' || job.details?.releases?.conflicts)) continue;
       const card = node('article', '', 'card'); card.append(node('strong', job.profile), node('pre', JSON.stringify({git: job.details.conflicts, wiki: job.details.wiki, releases: job.details?.releases?.assets?.filter(a => a.status === 'conflict'), errors: job.details?.metadata?.errors || job.details?.errors || job.details?.message || job.details?.git_error, lfs: job.details?.lfs}, null, 2)));
       if (admin()) card.append(button('Im Vergleich pruefen', () => { el('conflict-profile').value = job.profile; updateConflictTarget(); el('conflict-compare').scrollIntoView({behavior: 'smooth'}); }));
@@ -654,14 +698,17 @@ async function loadConflictCenter(page = 1, append = false) {
 }
 el('conflict-profile').addEventListener('change', updateConflictTarget);
 el('conflict-reload').addEventListener('click', () => loadConflictCenter().catch(showError));
-el('conflict-filter').addEventListener('change', () => loadConflictCenter().catch(showError));
-saveForm('conflict-compare', async () => {
+for (const id of ['conflict-filter', 'conflict-scope', 'conflict-type']) {
+  el(id).addEventListener('change', () => loadConflictCenter().catch(showError));
+}
+async function showConflictComparison() {
   const payload = conflictRequest(), result = await request('/api/conflicts/compare', 'POST', payload);
   const panel = conflictPanel({id: result.resolution_id, profile: payload.profile, status: 'conflict', details: {metadata: {items: [result], counts: {conflict: 1}}}}, 'comparison');
   el('conflict-comparison').replaceChildren(panel);
   if (result.comparison) el('conflict-comparison').append(node('pre', JSON.stringify(result.comparison, null, 2)));
   message('Vergleich geladen. Noch keine Remote-Aenderung ausgefuehrt.');
-});
+}
+saveForm('conflict-compare', showConflictComparison);
 el('conflict-inventory').addEventListener('click', () => runSave(null, async () => {
   const payload = conflictRequest(), result = await request('/api/conflicts/inventory', 'POST', payload);
   el('conflict-inventory-list').replaceChildren();
@@ -1032,11 +1079,32 @@ el('mapping-all').addEventListener('click', () => runSave(null,async () => {
 }).catch(showError));
 
 const decisionSelections = new Map();
+function renderDecisionSelection() {
+  const count = decisionSelections.size;
+  el('decision-submit').textContent = count ? count + ' Entscheidungen einreihen' : 'Auswahl speichern und einreihen';
+}
 function decisionLabel(choice, item) {
+  if (item?.category === 'labels' && choice === 'adopt') return 'Vorhandenes Label zuordnen';
+  if (item?.kind === 'comment_deletion' && choice === 'keep_copies') return 'Kopien behalten und Sync sperren';
+  const source = item?.source ? 'Quelle ' + item.source : 'Quelle';
+  const target = item?.target ? 'Ziel ' + item.target : 'Ziel';
+  const sideAction = {
+    restore_source: (item?.category === 'releases' ? 'Release-Daten' : 'Referenz') + ' an der Quelle wiederherstellen (' + source + ')',
+    delete_source: 'An der Quelle löschen (' + source + ')',
+    apply_target: 'Zielstand an der Quelle übernehmen (' + target + ' → ' + source + ')',
+    delete: 'Am Ziel löschen (' + target + ')',
+    apply_source: 'Quellstand am Ziel übernehmen (' + source + ' → ' + target + ')',
+  };
+  if (sideAction[choice]) return sideAction[choice];
+  if (choice === 'restore' && item?.kind !== 'comment_deletion') return 'Am Ziel wiederherstellen (' + target + ')';
   if (item?.kind === 'mesh' && choice !== 'ignore') return 'Version von ' + choice + ' auf die verknuepften Plattformen uebernehmen';
   return ({ignore:'Ignorieren und sperren',unlink:'Verknuepfung loesen und sperren',restore:'Fehlende Kopie wiederherstellen',delete:'Zielkopie loeschen',delete_copies:'Verbleibende Kopien loeschen',keep_copies:'Kopien behalten und sperren',close:'Am Ziel schliessen',merge:'Am Ziel zusammenfuehren',apply_source:'Quelle auf Ziel uebernehmen',source:'Quellwerte uebernehmen',adopt:'Vorhandene Kopie zuordnen',resume:'Sperre aufheben'})[choice] || 'Version von ' + choice + ' uebernehmen';
 }
 function problemTable(rows, root, mode) {
+  if (!rows.length) {
+    root.replaceChildren(node('p', mode === 'conflict' ? 'Keine offenen Konflikte für diese Filter.' : 'Keine passenden Befunde.'));
+    return;
+  }
   const table=node('table','','problem-table'), head=node('thead'), header=node('tr');
   for (const title of ['Profil / Typ / Problem','Quelle / Original','Ziel / Kopie','Loesung']) header.append(node('th',title));
   head.append(header); table.append(head); const body=node('tbody');
@@ -1058,9 +1126,14 @@ function problemTable(rows, root, mode) {
       for (const choice of choices) select.append(new Option(decisionLabel(choice,item),choice));
       select.value=decisionSelections.get(key)?.choice || '';
       select.addEventListener('change',()=>{
-        if (!select.value) { decisionSelections.delete(key); return; }
+        if (!select.value) {
+          decisionSelections.delete(key);
+          renderDecisionSelection();
+          return;
+        }
         const payload=mode==='conflict' ? {profile:item.profile,conflict_id:item.resolution_id,choice:select.value} : {profile:mappingReport.profile,audit_id:mappingReport.id,index:item._index,action:select.value};
         decisionSelections.set(key,{choice:select.value,label:(item.profile || mappingReport.profile)+' · '+(item.name || item.item || item.key || '')+' → '+decisionLabel(select.value,item),action:mode==='conflict' ? 'conflicts/resolve' : 'mappings/repair',body:payload});
+        renderDecisionSelection();
       }); actions.append(select);
     } else {
       actions.append(node('p','Zuerst Zuordnung / Vergleich pruefen.'));
@@ -1087,9 +1160,9 @@ async function loadDecisions() {
 el('decision-submit').addEventListener('click',()=>runSave(null,async()=>{
   const selected=[...decisionSelections.values()];
   if (!selected.length) throw new Error('Zuerst Loesungen in den Tabellen waehlen.');
-  const deletion = selected.some(x=>['delete','delete_copies'].includes(x.body.choice));
+  const deletion = selected.some(x=>['delete','delete_source','delete_copies'].includes(x.body.choice));
   if (!confirm('Diese Entscheidungen speichern und sobald moeglich ausfuehren?' + (deletion ? ' Loeschungen koennen nicht rueckgaengig gemacht werden.' : '') + '\n\n'+selected.map(x=>x.label).join('\n'))) return;
   const result=await request('/api/decisions/enqueue','POST',{items:selected.map(x=>({action:x.action,body:x.body}))});
-  decisionSelections.clear(); message(result.message); await loadConflictCenter(); await loadDecisions(); if(mappingReport) renderMappingReport();
+  decisionSelections.clear(); renderDecisionSelection(); message(result.message); await loadConflictCenter(); if(mappingReport) renderMappingReport();
 }).catch(showError));
-el('decision-clear').addEventListener('click',()=>{decisionSelections.clear(); loadConflictCenter().catch(showError); if(mappingReport) renderMappingReport();});
+el('decision-clear').addEventListener('click',()=>{decisionSelections.clear(); renderDecisionSelection(); loadConflictCenter().catch(showError); if(mappingReport) renderMappingReport();});

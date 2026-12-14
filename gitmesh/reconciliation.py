@@ -173,6 +173,15 @@ def prepare(store, repo, body):
                 choices.insert(0, 'delete')
         elif category != 'repository_details' and linked:
             choices.insert(0, 'delete')
+    source_linked = (link and identity is not None and link['item'] == category + ':' + str(identity))
+    if category == 'releases' and linked and selectors[source] == selectors[target]:
+        source_linked = True
+    if source_linked and rows[source] and category not in ('repository_details', 'assets'):
+        if category not in ('issues', 'pull_requests') or providers[source]['kind'] == 'gitlab':
+            choices.insert(0, 'delete_source')
+    if category == 'releases' and linked and not rows[source] and rows[target] and selectors[source] == rows[target]['tag_name']:
+        if not (rows[target].get('draft') and providers[source]['kind'] == 'gitlab'):
+            choices.insert(0, 'restore_source')
     if held(store, scope, item):
         choices.append('resume')
     payload = {'kind': 'object_review', 'category': category, 'source': source, 'target': target, 'bindings': bindings,
@@ -180,8 +189,8 @@ def prepare(store, repo, body):
     identifier = conflicts.remember(store, repo, payload)
     name = (rows[source] or rows[target] or {}).get('title') or (rows[source] or rows[target] or {}).get('name') or selectors[source]
     return {'category': category, 'status': 'conflict', 'kind': 'object_review', 'resolution_id': identifier, 'item': item,
-            'target': target, 'name': name, 'choices': choices,
-            'reason': 'Aktueller Vergleich. Jede Aktion betrifft nur das angezeigte Ziel. Ignorieren sperrt diesen Eintrag im weiteren Abgleich.',
+            'source': source, 'target': target, 'name': name, 'choices': choices,
+            'reason': 'Aktueller Vergleich. Die gewählte Aktion benennt den betroffenen Remote.',
             'values': {n: dict(v['fields'] or {}, status='Vorhanden' if v['id'] else 'Fehlt / geloescht', id=v['id'], url=v['url']) for n, v in versions.items()}}
 
 
@@ -273,7 +282,7 @@ def resolve(store, repo, payload, choice, tools=None):
             db.execute('DELETE FROM object_hold_context WHERE scope=? AND item=?', (payload['scope'], payload['item']))
     elif choice == 'ignore':
         hold(store, payload['scope'], payload['item'], choice)
-    elif choice == 'delete':
+    elif choice in ('delete', 'delete_source'):
         with store.db() as db:
             link = db.execute('SELECT target FROM metadata_links WHERE scope=? AND item=?', (payload['scope'], payload['item'])).fetchone()
         if category == 'assets':
@@ -286,19 +295,23 @@ def resolve(store, repo, payload, choice, tools=None):
             with store.db() as db:
                 observed = db.execute('SELECT snapshot FROM release_observations WHERE profile=? AND target=? AND tag=? AND config=?', (repo['name'],t,payload['versions'][s]['key'],release_config(repo))).fetchone()
             old = json.loads(observed['snapshot']) if observed else {}
-            if not (link and link['target'] == payload['versions'][t]['key']) and (old.get('_id') != str(target['id']) or old.get('_bindings') != payload['bindings']):
+            if not (link and link['target'] == payload['versions'][t]['key']) and (not target or old.get('_id') != str(target['id']) or old.get('_bindings') != payload['bindings']):
                 raise inspection.StaleState('Release ist nicht mehr eindeutig zugeordnet')
         elif not payload['linked'] or not link or link['target'] != payload['versions'][t]['key']:
             raise inspection.StaleState('Nur eindeutig zugeordnete Kopien duerfen geloescht werden')
-        delete_path = root + '/releases/' + str(target['id']) if category == 'releases' and p['kind'] != 'gitlab' else path
+        remote = s if choice == 'delete_source' else t
+        p, root = current_peers[remote]
+        selected = rows[remote]
+        version = payload['versions'][remote]
+        delete_path = root + '/releases/' + str(selected['id']) if category == 'releases' and p['kind'] != 'gitlab' else version['path']
         writer = p
         if category == 'comments':
             router = authorship.Router(store)
-            router.register(p, root, payload['bindings'][t]['identity'])
-            provenance = router.origin(p, root, category, target)
-            writer = router.writer(p, root, category, target, provenance)
+            router.register(p, root, payload['bindings'][remote]['identity'])
+            provenance = router.origin(p, root, category, selected)
+            writer = router.writer(p, root, category, selected, provenance)
         store.api(writer, delete_path, method='DELETE')
-        if lookup(store, p, root, category, payload['versions'][t]['key'], payload['versions'][t]['ticket'], payload['tag'])[0] is not None:
+        if lookup(store, p, root, category, version['key'], version['ticket'], payload['tag'])[0] is not None:
             raise management.ProviderError('Loeschung noch nicht bestaetigt; erneut vergleichen')
         hold(store, payload['scope'], payload['item'], choice)
     elif choice == 'close':
@@ -322,6 +335,14 @@ def resolve(store, repo, payload, choice, tools=None):
         status = engine.copy_asset(repo, source_provider, source_root, source_release, source, t, p, root, target_release, target)
         if status == 'conflict':
             raise inspection.StaleState('Anhang-Zuordnung geaendert. Bitte erneut vergleichen')
+    elif choice == 'restore_source':
+        source_provider, source_root = current_peers[s]
+        ReleaseSync(store).upsert(source_provider, source_root, target)
+        if lookup(store, source_provider, source_root, 'releases', target['tag_name'])[0] is None:
+            raise management.ProviderError('Wiederherstellung an der Quelle nicht bestätigt')
+        with store.db() as db:
+            db.execute('DELETE FROM object_holds WHERE scope=? AND item=?', (payload['scope'], payload['item']))
+            db.execute('DELETE FROM object_hold_context WHERE scope=? AND item=?', (payload['scope'], payload['item']))
     elif category == 'releases':
         result, _ = ReleaseSync(store).upsert(p, root, source)
         with store.db() as db:
@@ -412,15 +433,24 @@ def resolve(store, repo, payload, choice, tools=None):
     if held(store, payload['scope'], payload['item']):
         with store.db() as db:
             db.execute('INSERT OR REPLACE INTO object_hold_context VALUES (?,?,?)', (payload['scope'], payload['item'], json.dumps(payload)))
-    return {'status': 'success', 'category': category, 'choice': choice, 'target': t}
+    return {'status': 'success', 'category': category, 'choice': choice,
+            'target': s if choice in ('delete_source', 'restore_source') else t}
 
 
-def catalog(store, page=1):
+def catalog(store, page=1, profile='', category='', search=''):
     conflicts.schema(store)
     page = max(1, min(page, 100000))
+    where = (" WHERE resolved IS NULL AND (? = '' OR profile = ?)"
+             " AND (? = '' OR COALESCE(json_extract(payload, '$.category'), 'labels') = ?)"
+             " AND (? = '' OR instr(conflict_text(profile, payload), ?) > 0)")
+    search = search.strip().casefold()
+    params = (profile, profile, category, category, search, search)
     with store.db() as db:
-        total = db.execute('SELECT COUNT(*) FROM metadata_conflicts WHERE resolved IS NULL').fetchone()[0]
-        records = db.execute('SELECT id,profile,payload FROM metadata_conflicts WHERE resolved IS NULL ORDER BY rowid DESC LIMIT 50 OFFSET ?', ((page-1)*50,)).fetchall()
+        db.create_function('conflict_text', 2, lambda name, payload:
+                           (name + ' ' + json.dumps(json.loads(payload), ensure_ascii=False)).casefold())
+        total = db.execute('SELECT COUNT(*) FROM metadata_conflicts' + where, params).fetchone()[0]
+        records = db.execute('SELECT id,profile,payload FROM metadata_conflicts' + where
+                             + ' ORDER BY rowid DESC LIMIT 50 OFFSET ?', (*params, (page-1)*50)).fetchall()
     items = []
     for row in records:
         payload = json.loads(row['payload'])
@@ -431,7 +461,7 @@ def catalog(store, page=1):
             values.setdefault(payload['removed']['remote'], {'status':'Geloescht'})
         choices = payload.get('choices') or (['restore', 'delete_copies', 'keep_copies'] if payload['kind'] == 'comment_deletion' else ['adopt', 'source', 'ignore'] if payload['kind'] == 'label' else list(values) + ['ignore'])
         items.append({'profile': row['profile'], 'resolution_id': row['id'], 'category': payload.get('category', 'labels'), 'status': 'conflict',
-                      'kind': payload['kind'], 'item': payload.get('item', payload.get('origin', '')), 'name': payload.get('name') or payload.get('fields', {}).get('name') or payload.get('item') or 'Metadaten',
+                      'kind': payload['kind'], 'item': payload.get('item', payload.get('origin', '')), 'name': payload.get('name') or payload.get('ref') or payload.get('fields', {}).get('name') or payload.get('item') or 'Metadaten',
                       'source': payload.get('source') or next((n for n,v in payload.get('versions',{}).items() if not v.get('copy',True)), None), 'target': payload.get('target'), 'choices': choices, 'values': values, 'reason': 'Gespeicherter Vergleich; vor der Aktion werden die aktuellen Werte erneut geprueft.'})
     schema(store)
     with store.db() as db:
@@ -468,8 +498,10 @@ def prepare_git(store, repo, body, tools):
     choices = ['ignore']
     if versions[source]['oid']:
         choices.insert(0, 'apply_source' if versions[target]['oid'] else 'restore')
+        choices.append('delete_source')
     if versions[target]['oid']:
         choices.insert(0, 'delete')
+        choices.append('apply_target' if versions[source]['oid'] else 'restore_source')
     if category != 'tags' and all(v['oid'] for v in versions.values()):
         choices.insert(0, 'merge')
     if held(store, git_scope(subject), ref):
@@ -478,9 +510,9 @@ def prepare_git(store, repo, body, tools):
     payload = {'kind': 'git_review', 'category': category, 'source': source, 'target': target, 'ref': ref,
                'versions': versions, 'choices': choices, 'bindings': {}}
     identifier = conflicts.remember(store, repo, payload)
-    return {'category': category, 'status': 'conflict', 'kind': 'git_review', 'name': ref, 'item': ref, 'target': target,
+    return {'category': category, 'status': 'conflict', 'kind': 'git_review', 'name': ref, 'item': ref, 'source': source, 'target': target,
             'choices': choices, 'resolution_id': identifier, 'values': {n: {'Commit / Objekt': v['oid'] or 'Fehlt / geloescht'} for n,v in versions.items()},
-            'reason': 'Alle Aktionen betreffen nur das ausgewaehlte Ziel. Loeschen und Ignorieren sperren diese Referenz im automatischen Sync, bis die Sperre aufgehoben wird.',
+            'reason': 'Löschen und Ignorieren sperren diese Referenz im automatischen Sync, bis die Sperre aufgehoben wird.',
             'comparison': details}
 
 
@@ -490,6 +522,8 @@ def resolve_git(store, repo, payload, choice, tools):
     subject = git_repo(repo, payload['category'])
     path, snapshots, _, _ = tools.fetch(subject, dry_run=True)
     ref, s, t = payload['ref'], payload['source'], payload['target']
+    if choice in ('delete_source', 'restore_source', 'apply_target'):
+        s, t = t, s
     for remote, expected in payload['versions'].items():
         if snapshots[remote].get(ref) != expected['oid']:
             raise inspection.StaleState('Referenz seit der Vorschau geaendert. Bitte neu vergleichen.')
@@ -505,11 +539,12 @@ def resolve_git(store, repo, payload, choice, tools):
             return result
     else:
         old = payload['versions'][t]['oid'] or ''
-        new = '' if choice == 'delete' else payload['versions'][s]['oid']
+        deleting = choice in ('delete', 'delete_source')
+        new = '' if deleting else payload['versions'][s]['oid']
         if new is None:
             raise ValueError('Quellreferenz fehlt')
         tools.git(path, 'push', '--force-with-lease=refs/' + ref + ':' + old, t, new + ':refs/' + ref)
-        if choice == 'delete':
+        if deleting:
             hold(store, git_scope(subject), ref, choice)
         else:
             with store.db() as db:
@@ -702,8 +737,10 @@ def review_git_deletions(store, repo, snapshots, tools, dry_run=False):
             items.append({'category':category,'status':'conflict','name':ref,'target':target,'reason':'Zuvor vorhandene Referenz fehlt; Entscheidung vor Wiederherstellung erforderlich'})
         else:
             base = repo.get('_review_parent', repo)
+            if target == base.get('source'):
+                source, target = target, source
             item = prepare_git(store,base,{'category':category,'source':source,'target':target,'source_key':ref.split('/',1)[1]},tools)
-            item['reason'] = 'Zuvor vorhandene Referenz wurde entfernt. Wiederherstellen oder ignorieren; keine automatische Wiederherstellung. Fuer Loeschung einer anderen Kopie diese als Ziel vergleichen.'
+            item['reason'] = 'Eine zuvor vorhandene Referenz fehlt. Fehlenden Stand wiederherstellen, vorhandenen Stand löschen oder Referenz vom Abgleich ausnehmen.'
             items.append(item)
     return items, set(removed)
 
