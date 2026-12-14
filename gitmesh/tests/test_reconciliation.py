@@ -1,11 +1,13 @@
 """Generic object reviews and durable decisions, using isolated API fixtures."""
 import copy
+import json
 import unittest
 from unittest.mock import patch
 import test_metadata_mesh as fixture
 from test_http import HttpCase, mesh
 import reconciliation as review
 import conflicts
+import decisions
 import metadata
 import inspection
 import test_sync as sync_fixture
@@ -125,6 +127,26 @@ class ObjectReviewTests(unittest.TestCase):
         self.assertEqual(data['items']['gh'][0]['key'], '1')
         self.assertEqual(data['items']['fj'][0]['key'], self.target)
 
+    def test_catalog_lists_only_latest_git_comparison_for_each_remote_pair(self):
+        snapshot = dict(kind='git_review', category='branches', ref='heads/dependabot/update',
+                        choices=['ignore'], versions={'gh': {'oid': None}, 'fj': {'oid': 'old'}})
+        store, repo = self.f.store, self.f.repo
+        older = conflicts.remember(store, repo, dict(snapshot, source='fj', target='gh'))
+        newest = conflicts.remember(store, repo, dict(snapshot, source='gh', target='fj',
+                                                     versions={'gh': {'oid': None}, 'fj': {'oid': 'new'}}))
+        other_pair = conflicts.remember(store, repo, dict(snapshot, source='gh', target='gl',
+                                                         versions={'gh': {'oid': None}, 'gl': {'oid': 'other'}}))
+        report = review.catalog(store, category='branches', search='dependabot')
+        self.assertEqual(report['total'], 2)
+        self.assertEqual([row['resolution_id'] for row in report['items']], [other_pair, newest])
+        self.assertEqual(review.catalog(store, category='branches', search='"old"')['total'], 0)
+        with store.db() as db:
+            db.execute('UPDATE metadata_conflicts SET resolved=1 WHERE id=?', (newest,))
+            self.assertIsNone(db.execute('SELECT resolved FROM metadata_conflicts WHERE id=?', (older,)).fetchone()[0])
+        report = review.catalog(store, category='branches')
+        self.assertEqual(report['total'], 1)
+        self.assertEqual(report['items'][0]['resolution_id'], other_pair)
+
     def test_deleted_comment_can_be_explicitly_restored(self):
         self.f.repo['comments'] = True
         self.f.data['gh']['comments'].append(dict(id=4, body='Restore me'))
@@ -229,6 +251,30 @@ class GitReviewTests(sync_fixture.SyncFixture):
         self.repo['source'] = 'github'
         self.store = mesh.control()
         self.tools = mesh.repository_tools()
+
+    def test_existing_conflict_allows_deleting_the_remaining_forgejo_tag(self):
+        self.repo['source'] = 'forgejo'
+        self.command(self.work, 'tag', 'old-review')
+        self.command(self.work, 'push', self.remotes['forgejo'], 'refs/tags/old-review')
+        item = review.prepare_git(self.store, self.repo, dict(category='tags', target='github', source_key='old-review'), self.tools)
+        identifier = item['resolution_id']
+        with self.store.db() as db:
+            snapshot = json.loads(db.execute('SELECT payload FROM metadata_conflicts WHERE id=?', (identifier,)).fetchone()[0])
+            snapshot['choices'] = ['restore', 'ignore']
+            db.execute('UPDATE metadata_conflicts SET payload=? WHERE id=?', (json.dumps(snapshot), identifier))
+        existing = review.catalog(self.store)['items'][0]
+        self.assertEqual(existing['resolution_id'], identifier)
+        self.assertIn('delete_source', existing['choices'])
+        self.assertNotIn('delete', existing['choices'])
+        body = dict(profile=self.repo['name'], conflict_id=identifier, choice='delete_source')
+        queued = decisions.enqueue(self.store, {'repositories': [self.repo]},
+                                   {'items': [{'action': 'conflicts/resolve', 'body': body}]}, {'name': 'admin'})
+        self.assertEqual(queued['status'], 'queued')
+        result = conflicts.resolve(self.store, self.repo, body, 'admin', tools=self.tools)
+        self.assertEqual(result['target'], 'forgejo')
+        for remote in ('forgejo', 'github'):
+            self.assertNotEqual(self.command(self.root/remote, 'rev-parse', '--verify', 'refs/tags/old-review',
+                                             check=False).returncode, 0)
 
     def test_source_can_be_deleted_or_restored_from_target(self):
         self.command(self.work, 'tag', 'review')

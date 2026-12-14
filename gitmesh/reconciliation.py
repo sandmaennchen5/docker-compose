@@ -440,17 +440,40 @@ def resolve(store, repo, payload, choice, tools=None):
 def catalog(store, page=1, profile='', category='', search=''):
     conflicts.schema(store)
     page = max(1, min(page, 100000))
-    where = (" WHERE resolved IS NULL AND (? = '' OR profile = ?)"
-             " AND (? = '' OR COALESCE(json_extract(payload, '$.category'), 'labels') = ?)"
-             " AND (? = '' OR instr(conflict_text(profile, payload), ?) > 0)")
+    # Rank resolved rows too so an older comparison does not reappear after
+    # the latest one is resolved. IDs remain usable in logs and decision jobs.
+    comparisons = """
+        WITH snapshots AS (
+            SELECT rowid AS position, id, profile, payload, resolved,
+                   json_extract(payload, '$.kind') AS kind,
+                   COALESCE(json_extract(payload, '$.category'), 'labels') AS category,
+                   json_extract(payload, '$.ref') AS ref,
+                   json_extract(payload, '$.source') AS source,
+                   json_extract(payload, '$.target') AS target
+            FROM metadata_conflicts
+        ), ranked AS (
+            SELECT *, ROW_NUMBER() OVER (
+                PARTITION BY profile, category,
+                             CASE WHEN kind = 'git_review' THEN ref END,
+                             CASE WHEN kind = 'git_review' THEN min(source, target) END,
+                             CASE WHEN kind = 'git_review' THEN max(source, target) END,
+                             CASE WHEN kind <> 'git_review' THEN id END
+                ORDER BY position DESC
+            ) AS revision
+            FROM snapshots
+            WHERE (? = '' OR profile = ?) AND (? = '' OR category = ?)
+        )
+    """
+    visible = (" FROM ranked WHERE revision = 1 AND resolved IS NULL"
+               " AND (? = '' OR instr(conflict_text(profile, payload), ?) > 0)")
     search = search.strip().casefold()
     params = (profile, profile, category, category, search, search)
     with store.db() as db:
         db.create_function('conflict_text', 2, lambda name, payload:
                            (name + ' ' + json.dumps(json.loads(payload), ensure_ascii=False)).casefold())
-        total = db.execute('SELECT COUNT(*) FROM metadata_conflicts' + where, params).fetchone()[0]
-        records = db.execute('SELECT id,profile,payload FROM metadata_conflicts' + where
-                             + ' ORDER BY rowid DESC LIMIT 50 OFFSET ?', (*params, (page-1)*50)).fetchall()
+        total = db.execute(comparisons + 'SELECT COUNT(*)' + visible, params).fetchone()[0]
+        records = db.execute(comparisons + 'SELECT id,profile,payload' + visible
+                             + ' ORDER BY position DESC LIMIT 50 OFFSET ?', (*params, (page-1)*50)).fetchall()
     items = []
     for row in records:
         payload = json.loads(row['payload'])
@@ -459,7 +482,7 @@ def catalog(store, page=1, profile='', category='', search=''):
             for remote, version in payload.get('versions', {}).items():
                 values[remote] = dict(values[remote], status='Kopie' if version.get('copy') else 'Original', url=version.get('url',''))
             values.setdefault(payload['removed']['remote'], {'status':'Geloescht'})
-        choices = payload.get('choices') or (['restore', 'delete_copies', 'keep_copies'] if payload['kind'] == 'comment_deletion' else ['adopt', 'source', 'ignore'] if payload['kind'] == 'label' else list(values) + ['ignore'])
+        choices = conflicts.available_choices(payload)
         items.append({'profile': row['profile'], 'resolution_id': row['id'], 'category': payload.get('category', 'labels'), 'status': 'conflict',
                       'kind': payload['kind'], 'item': payload.get('item', payload.get('origin', '')), 'name': payload.get('name') or payload.get('ref') or payload.get('fields', {}).get('name') or payload.get('item') or 'Metadaten',
                       'source': payload.get('source') or next((n for n,v in payload.get('versions',{}).items() if not v.get('copy',True)), None), 'target': payload.get('target'), 'choices': choices, 'values': values, 'reason': 'Gespeicherter Vergleich; vor der Aktion werden die aktuellen Werte erneut geprueft.'})
@@ -517,7 +540,7 @@ def prepare_git(store, repo, body, tools):
 
 
 def resolve_git(store, repo, payload, choice, tools):
-    if choice not in payload['choices']:
+    if choice not in conflicts.available_choices(payload):
         raise ValueError('Ungueltige Git-Entscheidung')
     subject = git_repo(repo, payload['category'])
     path, snapshots, _, _ = tools.fetch(subject, dry_run=True)

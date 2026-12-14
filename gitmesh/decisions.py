@@ -33,7 +33,7 @@ def enqueue(store,config,body,actor):
                 row=db.execute('SELECT payload,resolved FROM metadata_conflicts WHERE id=? AND profile=?',(item['body'].get('conflict_id'),repo['name'])).fetchone()
             if not row or row['resolved'] is not None: raise inspection.StaleState('Konflikt bereits erledigt; Ansicht aktualisieren')
             snapshot=json.loads(row['payload'])
-            choices=snapshot.get('choices') or (['restore','delete_copies','keep_copies'] if snapshot['kind']=='comment_deletion' else ['adopt','source','ignore'] if snapshot['kind']=='label' else list(snapshot.get('versions',{}))+['ignore'])
+            choices=conflicts.available_choices(snapshot)
             if snapshot['config']!=conflicts.fingerprint(repo) or item['body'].get('choice') not in choices: raise inspection.StaleState('Vergleich oder Auswahl nicht mehr gueltig')
         prepared.append((repo['name'],item['action'],payload,conflicts.fingerprint(repo)))
     ids=[]

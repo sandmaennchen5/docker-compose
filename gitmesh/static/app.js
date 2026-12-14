@@ -1090,9 +1090,9 @@ function decisionLabel(choice, item) {
   const target = item?.target ? 'Ziel ' + item.target : 'Ziel';
   const sideAction = {
     restore_source: (item?.category === 'releases' ? 'Release-Daten' : 'Referenz') + ' an der Quelle wiederherstellen (' + source + ')',
-    delete_source: 'An der Quelle löschen (' + source + ')',
+    delete_source: item?.source ? 'Auf ' + item.source + ' löschen (Quelle)' : 'An der Quelle löschen',
     apply_target: 'Zielstand an der Quelle übernehmen (' + target + ' → ' + source + ')',
-    delete: 'Am Ziel löschen (' + target + ')',
+    delete: item?.target ? 'Auf ' + item.target + ' löschen (Ziel)' : 'Am Ziel löschen',
     apply_source: 'Quellstand am Ziel übernehmen (' + source + ' → ' + target + ')',
   };
   if (sideAction[choice]) return sideAction[choice];

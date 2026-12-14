@@ -23,6 +23,30 @@ def fingerprint(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
+def available_choices(snapshot):
+    kind = snapshot['kind']
+    versions = snapshot.get('versions', {})
+    choices = list(snapshot.get('choices') or ())
+    if kind == 'git_review':
+        # Older comparisons already contain both OIDs, even if they only offered
+        # target-side actions. Keep their IDs and the original concurrency checks.
+        source = versions.get(snapshot['source'], {}).get('oid')
+        target = versions.get(snapshot['target'], {}).get('oid')
+        if source and 'delete_source' not in choices:
+            choices.append('delete_source')
+        reverse = 'apply_target' if source else 'restore_source'
+        if target and reverse not in choices:
+            choices.append(reverse)
+        return choices
+    if choices:
+        return choices
+    if kind == 'comment_deletion':
+        return ['restore', 'delete_copies', 'keep_copies']
+    if kind == 'label':
+        return ['adopt', 'source', 'ignore']
+    return list(versions) + ['ignore']
+
+
 def schema(store):
     with store.db() as db:
         db.execute('CREATE TABLE IF NOT EXISTS metadata_conflicts (id TEXT PRIMARY KEY, profile TEXT, payload TEXT, resolved REAL, actor TEXT)')
