@@ -1,8 +1,8 @@
 build:
-  date: "2026.12.10"
-  git_tag: "univeral-agent_2026.12.10"
+  date: "2026.12.14"
+  git_tag: "univeral-agent_2026.12.14"
   image: "ghcr.io/sandmaennchen5/docker-compose/universal-agent"
-  image_tag: "2026.12.10"
+  image_tag: "2026.12.14"
   platforms:
     - "linux/amd64"
     - "linux/arm64"
@@ -10,10 +10,10 @@ build:
 agents:
   drydock:
     source_ref: "codeswhat/drydock:latest"
-    index_digest: "sha256:b9947eafc46a322a0c449d25d00cd21f5238c54ce6748184954f41e19e8ae8f8"
+    index_digest: "sha256:a4f85f4aebc8c5bca92e03b2bad9317c8e5e88bead944b11d9c6920e8b97d552"
     platforms:
-      linux/amd64: "sha256:350a3e0eb65f30318080b8733c5e69d50a8fe355a56cd7fd1f181956d67c4554"
-      linux/arm64: "sha256:a977d15cecb5e88c4a02fa746af551e3458115deb2060a75f21964edd7f6d511"
+      linux/amd64: "sha256:6f7007e89130da3019ec8eb548624f0463920a3dec48ed2825743337ce02a171"
+      linux/arm64: "sha256:1ab37117395302576c7caa4213108805c38a259d99cf76c466acc0298f3538ff"
 
   portainer:
     source_ref: "portainer/agent:sts"
