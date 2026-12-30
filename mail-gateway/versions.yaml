@@ -1,9 +1,9 @@
 build:
-  date: "2026.12.23"
-  git_tag: "mail-gateway_2026.12.23"
+  date: "2026.12.30"
+  git_tag: "mail-gateway_2026.12.30"
   image: "ghcr.io/sandmaennchen5/docker-compose/mail-gateway"
-  image_tag: "2026.12.23"
-  image_digest: "sha256:d89a4a35fd39f0ea40f469665c7854d3938f3e09fa3a6edeaadd63f3f67e06f3"
+  image_tag: "2026.12.30"
+  image_digest: "sha256:20eb1ac3e8e75ffbbaf795b4ed8045888945463a3a3b5313f078dd4f4a42e213"
   platform: "linux/amd64"
 
 base:
